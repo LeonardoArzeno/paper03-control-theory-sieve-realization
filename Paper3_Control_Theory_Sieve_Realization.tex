@@ -1,0 +1,151 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\A}{\mathbb{A}}
+
+\title{\textbf{Minimal Realization, Finite-State Unrealizability, and Spectral Dichotomy of the Sieve of Eratosthenes}}
+
+\author{Leonardo Arzeno}
+\date{November 30, 2026 (revised December 2, 2026)}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+We analyze the Sieve of Eratosthenes from the standpoint of mathematical systems and control theory, treating primality detection as the free response of an autonomous discrete-time system. First, we prove and formally verify in Lean~4 (\texttt{CrivoIrrealizavel.lean}, zero \texttt{sorry}, standard axioms only) that: (i)~no finite-state autonomous machine realizes the primality indicator (the autonomous form of the classical non-regularity of the primes~\cite{MinskyPapert1966,HartmanisShank1968}); (ii)~removing the modulo-$p$ rotor leaves all outputs below $p^2$ invariant and fails precisely at $n = p^2$ (exact dead-time); (iii)~within divisor banks operating up to $\sqrt{n}$, the minimal realization is unique and self-indexed by the primes; and (iv)~the diagonal recurrence $x(n+1) = p\,x(n) + 1$ computes $n \bmod (p - 1)$ while remaining constant modulo $p$. Second, we establish a root-locus conservation law ($\prod |\lambda_{\mathrm{cl}}| = 1$ for every scalar feedback gain $K$) on permutation-matrix realizations, and describe a compact/non-compact spectral dichotomy: for minimal realizations, linear periodicity forces unimodular eigenvalues ($\lambda^p = 1$, profinite side $\Z/p$), whereas prime magnitudes ($\log p$) live on the non-compact Archimedean clock. Third, we resolve the apparent paradox between Kalman's minimal input--output realization (order $0$, since $B = 0$) and the Nerode quotient of the unique autonomous orbit (growing state dimension $\pi(\sqrt{n})$). Finally, in an expository section, we connect the primorial code (whose completion $\varprojlim \Z/p_m\# = \prod_p \Z/p$ is a quotient of $\hat{\Z} = \prod_p \Z_p$) to the adelic space $\A_\Q/\Q^\times$ of Connes and Deninger, reading the Prime Number Theorem ($\theta(x) \sim x$) as asymptotic optimality of the code, and the Archimedean factor $\Gamma(s/2)$ as a regularized round-trip-$2$ echo series.
+\end{abstract}
+
+\noindent\textbf{Keywords:} Sieve of Eratosthenes, minimal realization, finite-state unrealizability, control theory, spectral dichotomy, adelic space, Lean~4 formalization.
+
+\noindent\textbf{MSC 2020:} 11A41, 11N05, 93B15, 68V20.
+
+\section{Introduction}
+
+In classical number theory, the Sieve of Eratosthenes is viewed either as an algorithm or as a combinatorial weighting device. From a systems-engineering and control-theoretic perspective, however, it is a deterministic, autonomous, self-indexing dynamical system: each prime $p$ acts as a periodic modulo-$p$ rotor vetoing its multiples, and each uncovered integer $n \ge 2$ spawns a new rotor whose first active veto occurs at $n^2$.
+
+This viewpoint yields sharp structural theorems that are completely rigorous and independent of unproven conjectures about prime gaps. In Section~\ref{sec:lean}, we present our Lean~4 formalization (\texttt{CrivoIrrealizavel.lean}) of finite-state unrealizability, exact $p^2$ dead-time, uniqueness of the minimal realization, and the repunit counterexample for $A = \operatorname{diag}(p)$. In Section~\ref{sec:control}, we establish root-locus conservation, the compact vs.\ non-compact spectral dichotomy, and the Kalman--Nerode categorical distinction. Section~\ref{sec:adelic} outlines the bridge from the primorial code to the adelic framework of Connes and Deninger.
+
+\section{Formally Verified Realization Theorems (\texttt{CrivoIrrealizavel.lean})}\label{sec:lean}
+
+All theorems in this section have been formalized and machine-checked in Lean~4 (Mathlib v4.32.2) with exit code $0$, zero warnings, zero \texttt{sorry}, and only the standard axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}).
+
+\begin{theorem}[Finite-State Unrealizability]\label{thm:unreal}
+(\texttt{no\_finite\_state\_realization\_of\_primality}) Let $S$ be any finite type (\texttt{[Fintype S]}), $f : S \to S$ an autonomous state transition, $\mathrm{out} : S \to \mathrm{Bool}$ an output map, and $s_0 \in S$ an initial state. Then it is impossible that
+\[
+\forall n \in \N, \qquad \mathrm{out}(f^{[n]}(s_0)) = \mathrm{true} \iff n \text{ is prime}.
+\]
+\end{theorem}
+
+\begin{proof}[Proof outline (verified in Lean~4)]\sloppy
+By the pigeonhole principle on the finite set $S$ (\texttt{finite\_state\_output\_eventually\_periodic}), every autonomous orbit $n \mapsto f^{[n]}(s_0)$ is eventually periodic, hence so is $\mathrm{out}(f^{[n]}(s_0))$. On the other hand, for every $n \ge 2$ and $2 \le k \le n$, the integer $n! + k$ is divisible by $k$ and strictly larger than $k$, hence composite (\texttt{factorial\_gap\_composites}). Combining unbounded composite runs with Euclid's infinitude of primes shows that the primality indicator is not eventually periodic (\texttt{primality\_not\_eventually\_periodic}), yielding a contradiction.
+\end{proof}
+
+\begin{remark}
+Theorem~\ref{thm:unreal} is the autonomous (unary-input) form of a classical fact: the set of primes is not recognized by any finite automaton, nor by any pushdown automaton, already in base-$b$ notation (Minsky--Papert~\cite{MinskyPapert1966}, Hartmanis--Shank~\cite{HartmanisShank1968}). Our contribution here is the self-contained Lean formalization, not the statement.
+
+A finite-dimensional linear time-invariant (LTI) system over a finite field has finitely many states, so Theorem~\ref{thm:unreal} rules out every fixed-order autonomous LTI realization of primality over a finite field. Over $\R$ or $\C$ the state space is infinite and Theorem~\ref{thm:unreal} does not apply directly. With a linear output $y(n) = c^\top A^n x_0$, however, $y$ is a linear recurrence sequence, and by the Skolem--Mahler--Lech theorem~\cite{Lech1953} its zero set is a finite set together with finitely many arithmetic progressions. That would make the primality indicator eventually periodic, which is excluded (\texttt{primality\_not\_eventually\_periodic}). Thresholded (quantized) outputs of real LTI systems, $y(n) = [c^\top A^n x_0 > 0]$, are covered by neither argument, and we make no claim about them.
+
+Finally, every valid state-space realization must distinguish all instants $n \neq n'$: equal states at times $n < n'$ would make the output periodic from $n$ on with period $n' - n$. This forces a minimum state information of $\ge \log_2 n$ bits at time $n$.
+\end{remark}
+
+\begin{definition}
+For a divisor bank $I \subseteq \N$, we say that $I$ \emph{approves} $n$ (\texttt{aprovadoPor I n}) if no $m \in I$ with $m^2 \le n$ divides $n$.
+\end{definition}
+
+\begin{theorem}[Exact Dead-Time at $p^2$ and Uniqueness of Minimal Realization]\label{thm:unique}
+Let $\mathcal{P} = \{q \in \N : q \text{ prime}\}$. Then:
+\begin{enumerate}
+    \item (\texttt{rotor\_dead\_time\_below}) For every prime $p$ and every $n < p^2$, $\mathcal{P}$ approves $n$ if and only if $\mathcal{P} \setminus \{p\}$ approves $n$.
+    \item (\texttt{rotor\_dead\_time\_exact}) Removing the rotor $p$ causes $n = p^2$ to escape as a false prime: $\mathcal{P} \setminus \{p\}$ approves $p^2$, whereas $\mathcal{P}$ does not.
+    \item (\texttt{minimal\_sieve\_indices\_unique}) For all $n \ge 2$, $\mathcal{P}$ approves $n$ if and only if $n$ is prime. Conversely, if $I \subseteq \N_{\ge 2}$ satisfies $(\forall n \ge 2,\; I \text{ approves } n \iff n \text{ prime})$, then $\mathcal{P} \subseteq I$.
+\end{enumerate}
+\end{theorem}
+
+Theorem~\ref{thm:unique} shows that ``the output spawns the states'' is not an external modeling assumption: it is a theorem of minimal realization. Every composite index is redundant, every prime index is essential at $n = p^2$, and the online construction that adds each uncovered $n$ to $I$ is precisely the unique minimal realization.
+
+\begin{theorem}[Diagonal Prime Matrix Computes Modulo $p - 1$]\label{thm:repunit}
+(\texttt{repunit\_mod\_prime\_sub\_one}, \texttt{repunit\_mod\_prime}) Define the scalar linear recurrence $x(0) = 0$, $x(n+1) = p\,x(n) + 1$ (corresponding to $A = \operatorname{diag}(p)$). Then for every $p \ge 2$ and $n \in \N$,
+\[
+x(n) \equiv n \pmod{p - 1}, \qquad\text{and for } n \ge 1,\quad x(n) \equiv 1 \pmod{p}.
+\]
+\end{theorem}
+
+Thus placing primes on the diagonal as eigenvalue \emph{magnitudes} ($A = \operatorname{diag}(p)$) carries zero information about divisibility by $p$; instead, it counts modulo $p - 1$ while diverging exponentially.
+
+\section{Root-Locus Conservation, Spectral Dichotomy, and Kalman vs.\ Nerode}\label{sec:control}
+
+\subsection{Root-Locus Conservation on Permutation Realizations}
+Realize a modulo-$p$ rotor by the $p \times p$ cyclic permutation matrix $P_p$ ($P_p e_j = e_{j+1 \bmod p}$), with output $c^\top = e_1^\top$ and injection $b = e_1$. Closing a scalar linear feedback loop $u = -Ky$ gives the closed-loop state matrix $A_{\mathrm{cl}}(K) = P_p - K b c^\top$. By the matrix determinant lemma,
+\[
+\det(P_p - K b c^\top) = \det(P_p)\,\bigl(1 - K c^\top P_p^{-1} b\bigr).
+\]
+Since $P_p^{-1} e_1 = e_p$ and $p \ge 2$, we have $c^\top P_p^{-1} b = e_1^\top e_p = 0$. Because $|\det(P_p)| = 1$, it follows that
+\[
+\prod_{j=1}^{p} |\lambda_j(A_{\mathrm{cl}}(K))| = |\det(A_{\mathrm{cl}}(K))| = 1 \qquad (\forall K \in \R).
+\]
+No linear output feedback can stabilize the permutation crystal: every eigenvalue pushed inside the unit circle is paid for by another pushed outside. (Verified numerically to machine precision $\le 2.2 \times 10^{-16}$ up to order $129$.)
+
+\subsection{The Compact vs.\ Non-Compact Spectral Dichotomy}
+Let $(A, c, x_0)$ realize a $p$-periodic output $y(n) = c^\top A^n x_0$ (for instance the indicator of $p \mid n$), and suppose the realization is \emph{minimal}: reachable from $x_0$ (the vectors $A^k x_0$ span the state space) and observable (the covectors $c^\top A^k$ span the dual). Then $c^\top A^n (A^p - I) x_0 = y(n+p) - y(n) = 0$ for all $n$, so observability gives $(A^p - I)x_0 = 0$. Since $A^p - I$ commutes with $A$, it also kills every $A^k x_0$, and reachability gives $A^p = I$. Hence every eigenvalue satisfies $\lambda^p = 1$ and $|\lambda| = 1$. Minimality is needed: a non-minimal realization can carry unobservable or unreachable modes of any modulus. Combining this with Theorem~\ref{thm:repunit} gives the following dichotomy for minimal realizations:
+\begin{itemize}
+    \item On the \textbf{sieve (profinite) side} ($\Z/p$), primes enter spectrally only as \emph{orders/periods} on the unit circle ($\lambda^p = 1$) and block dimensions ($p \times p$), never as magnitudes.
+    \item On the \textbf{Euler (Archimedean) side} ($\R_+$ under the logarithmic clock $z = \ln n$), primes enter as \emph{magnitudes/delays} $\ln p$ via the explicit formula for $\zeta(s)$.
+\end{itemize}
+
+\subsection{Kalman Blindness vs.\ the Nerode Quotient}
+For an autonomous system ($B = 0$), the input--output transfer function is identically zero ($G(z) = C(zI - A)^{-1}B \equiv 0$). Consequently, Kalman's minimal input--output realization~\cite{Kalman1963} (\texttt{minreal}) has order~$0$: the input--output category discards the entire sieve! The mathematically appropriate notion of minimality for an autonomous trajectory is the \textbf{Nerode state-equivalence quotient} of the unique orbit starting at $n = 2$, which has full observability rank and growing active state dimension $\pi(\sqrt{n})$ on each epoch $[p_k^2, p_{k+1}^2)$.
+
+\section{Primorial Code, Deninger--Connes Adelic Space, and Euler Truncations}\label{sec:adelic}
+
+This section is expository: it records interpretations and numerical observations, not theorems. Let $C : \Z \to \prod_p \Z/p$ denote the primorial code $n \mapsto (n \bmod 2, n \bmod 3, \dots)$. Its levels are $\Z/p_m\# \cong \prod_{j \le m} \Z/p_j$, so the inverse limit of the primorial levels is $\varprojlim_m \Z/p_m\# = \prod_p \Z/p$. This is a proper quotient of the profinite completion $\hat{\Z} = \varprojlim_n \Z/n = \prod_p \Z_p$, which is the limit over all moduli (for instance over $m!$) and also records $n \bmod p^k$. The adelic constructions below are built on $\hat{\Z}$. Within this framework:
+\begin{enumerate}
+    \item \textbf{Triple identity for $\ln p$:} the information per digit (radix $p$), the topological entropy of $x \mapsto px$ on the solenoid, and Deninger's closed-orbit length $\ell(\gamma_p)$ all coincide with $\ln p$. The Prime Number Theorem $\theta(x) = \sum_{p \le x} \ln p \sim x$ can then be read as asymptotic optimality of the primorial code: the primes up to $x$ carry $\ln(\text{primorial}) = \theta(x) \sim x$ nats. This is an interpretation, not a reformulation with independent content.
+    \item \textbf{Necessity of the $\Q^\times$-quotient:} On the finite wheel $(\Z/M)^\times$ with $M = p_m\#/p$, multiplication $x \mapsto px$ is an automorphism whose orbits have logarithmic length $\operatorname{ord}_M(p)\ln p \gg \ln p$. Closing the primitive orbit at exact length $\ln p$ requires quotienting by $\Q^\times$, which motivates the adelic class space $\A_\Q/\Q^\times$ of Connes~\cite{Connes1999} and Deninger~\cite{Deninger1998}.
+    \item \textbf{Archimedean factor as a round-trip-$2$ echo series:} Expanding Deninger's real Archimedean kernel $(1 - e^{-2t})^{-1} = \sum_{k \ge 0} e^{-2kt}$ as a geometric series of mirror echoes yields, upon regularized Laplace transform, $\sum_{k \ge 0}\bigl(\frac{1}{k+1} - \frac{2}{s+2k}\bigr) = \psi(s/2) + \gamma$, reproducing the logarithmic derivative of $\Gamma(s/2)$ (verified numerically to $10^{-6}$ on $s = 1/2 + 14.1347i$), whereas complex places (no reflection, round-trip~$1$) produce $\Gamma(s)$.
+    \item \textbf{Zero-free finite Euler truncations:} Every finite Euler product $P_X(s) = \prod_{p \le X}(1 - p^{-s})^{-1}$ has no zeros in $\C$ (only poles at $s = 2\pi i k / \ln p$). Operational minima on $\operatorname{Re}(s) = 1/2$ that are simultaneously drift-stable ($\le 0.21$ for $X = 50 \to 3000$) and deep ($\ln|P_X| \le -1.81$) isolate all $13/13$ zeros of $\zeta(1/2 + it)$ for $t \le 60$ with $3\times$ and $8\times$ margins, while true zeros emerge only in the infinite analytic continuation.
+\end{enumerate}
+
+\begin{thebibliography}{9}
+
+\bibitem{Connes1999}
+A.~Connes, \emph{Trace formula in noncommutative geometry and the zeros of the Riemann zeta function}, Selecta Math.\ (N.S.) \textbf{5} (1999), 29--106.
+
+\bibitem{Deninger1998}
+C.~Deninger, \emph{Some analogies between number theory and dynamical systems on foliated spaces}, Doc.\ Math.\ Extra Vol.\ ICM~I (1998), 163--186.
+
+\bibitem{Kalman1963}
+R.~E.~Kalman, \emph{Mathematical description of linear dynamical systems}, J.\ SIAM Control Ser.~A \textbf{1} (1963), 152--192.
+
+\bibitem{HartmanisShank1968}
+J.~Hartmanis and H.~Shank, \emph{On the recognition of primes by automata}, J.\ ACM \textbf{15} (1968), no.~3, 382--389.
+
+\bibitem{Lech1953}
+C.~Lech, \emph{A note on recurring series}, Ark.\ Mat.\ \textbf{2} (1953), 417--421.
+
+\bibitem{MinskyPapert1966}
+M.~Minsky and S.~Papert, \emph{Unrecognizable sets of numbers}, J.\ ACM \textbf{13} (1966), no.~2, 281--286.
+
+\end{thebibliography}
+
+\end{document}
